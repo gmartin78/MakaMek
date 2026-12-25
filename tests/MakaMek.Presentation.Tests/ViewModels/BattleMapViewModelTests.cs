@@ -5848,8 +5848,9 @@ public class BattleMapViewModelTests
     }
 
     [Fact]
-    public void RejectedCommand_ShowsFeedbackThatTheNextAcceptedCommandClears()
+    public void ErrorForAnotherClientsCommand_ShowsNoFeedback()
     {
+        // Errors are broadcast to every client; this client never sent the rejected command
         _localizationService.GetString("Command_Error_ValidationFailed").Returns("Validation failed");
         _localizationService.GetString("BattleMap_CommandRejected").Returns("Rejected: {0}");
 
@@ -5859,6 +5860,32 @@ public class BattleMapViewModelTests
             IdempotencyKey = Guid.NewGuid(),
             ErrorCode = ErrorCode.ValidationFailed
         });
+
+        _sut.CommandFeedbackLabel.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// Sends a join for a local human player, which stays pending, and has the server reject it.
+    /// </summary>
+    private void RejectOwnJoinCommand(ErrorCode errorCode)
+    {
+        var player = new Player(Guid.NewGuid(), "Player1", PlayerControlType.Human, "#FF0000");
+        _ = _game.JoinGameWithUnits(player, [], []);
+        _game.HandleCommand(new ErrorCommand
+        {
+            GameOriginId = Guid.NewGuid(),
+            IdempotencyKey = _idempotencyKey,
+            ErrorCode = errorCode
+        });
+    }
+
+    [Fact]
+    public void RejectedCommand_ShowsFeedbackThatTheNextAcceptedCommandClears()
+    {
+        _localizationService.GetString("Command_Error_ValidationFailed").Returns("Validation failed");
+        _localizationService.GetString("BattleMap_CommandRejected").Returns("Rejected: {0}");
+
+        RejectOwnJoinCommand(ErrorCode.ValidationFailed);
 
         _sut.CommandFeedbackLabel.ShouldBe("Rejected: Validation failed");
         _sut.IsCommandFeedbackVisible.ShouldBeTrue();
@@ -5875,12 +5902,7 @@ public class BattleMapViewModelTests
     {
         _localizationService.GetString("Command_Error_ValidationFailed").Returns("Validation failed");
         _localizationService.GetString("BattleMap_CommandRejected").Returns("Rejected: {0}");
-        _game.HandleCommand(new ErrorCommand
-        {
-            GameOriginId = Guid.NewGuid(),
-            IdempotencyKey = Guid.NewGuid(),
-            ErrorCode = ErrorCode.ValidationFailed
-        });
+        RejectOwnJoinCommand(ErrorCode.ValidationFailed);
         _sut.CommandFeedbackLabel.ShouldNotBeNull();
 
         // A rejection from a finished game must not carry into the next one.
